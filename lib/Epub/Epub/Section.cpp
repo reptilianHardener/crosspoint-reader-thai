@@ -99,7 +99,10 @@ namespace {
 //       the blank half of a line-end comma or full stop's cell may pass the line end.
 // v178: Upstream v76 (Indic text is shaped; TextBlocks store each complex-script word's drawn
 //       form) plus the fork's changes.
-constexpr uint8_t SECTION_FILE_VERSION = 178;
+// v179: Upstream v80 (book-embedded @font-face fonts with a publisherFonts header field, CSS
+//       text-transform, closing punctuation kept after hyphens and em dashes, small caps from a
+//       smaller font size) plus the fork's changes.
+constexpr uint8_t SECTION_FILE_VERSION = 179;
 // Written into the version field while a build is in progress; patched to
 // SECTION_FILE_VERSION only when the build is finalized. An abandoned /
 // crash-interrupted .bin therefore carries version 0, which loadSectionFile rejects
@@ -117,11 +120,12 @@ constexpr uint8_t SECTION_FILE_INCOMPLETE_VERSION = 0;
 // only fails (noisily, via the block-decode error path) when a page is loaded.
 // Derived so the pairing can't be forgotten: 0xFE for v28, 0xFD for v29, ...
 constexpr uint8_t SECTION_FILE_PARTIAL_VERSION = 0xFE - (SECTION_FILE_VERSION - 28);
-constexpr uint32_t HEADER_SIZE =
-    sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(bool) + sizeof(uint8_t) + sizeof(uint16_t) +
-    sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) + sizeof(uint8_t) + sizeof(bool) +
-    sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int8_t) +
-    sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint16_t) + sizeof(bool) + sizeof(float);
+constexpr uint32_t HEADER_SIZE = sizeof(uint8_t) + sizeof(int) + sizeof(float) + sizeof(bool) + sizeof(uint8_t) +
+                                 sizeof(uint16_t) + sizeof(uint16_t) + sizeof(uint16_t) + sizeof(bool) + sizeof(bool) +
+                                 sizeof(uint8_t) + sizeof(bool) + sizeof(uint32_t) + sizeof(uint32_t) +
+                                 sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(int8_t) +
+                                 sizeof(uint8_t) + sizeof(uint8_t) + sizeof(bool) + sizeof(uint16_t) + sizeof(bool) +
+                                 sizeof(float) + sizeof(PublisherFonts);
 }  // namespace
 
 // Out-of-line so the unique_ptr<ChapterHtmlSlimParser> in BuildContext can be
@@ -171,8 +175,8 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
                         sizeof(pageCount) + sizeof(spec.hyphenationEnabled) + sizeof(spec.embeddedStyle) +
                         sizeof(spec.imageRendering) + sizeof(spec.focusReadingEnabled) + sizeof(spec.characterSpacing) +
                         sizeof(spec.wordSpacingPercent) + sizeof(spec.forceBold) + sizeof(spec.thaiDictionaryRevision) +
-                        sizeof(spec.verticalText) + sizeof(spec.glyphExtentScale) + sizeof(uint32_t) +
-                        sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t),
+                        sizeof(spec.verticalText) + sizeof(spec.glyphExtentScale) + sizeof(spec.publisherFonts) +
+                        sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t) + sizeof(uint32_t),
                 "Header size mismatch");
   // Written as the incomplete sentinel; finalizeBuild() patches it to
   // SECTION_FILE_VERSION as the last step, committing the file.
@@ -194,6 +198,7 @@ void Section::writeSectionFileHeader(const ReaderRenderSpec& spec) {
   serialization::writePod(file, spec.thaiDictionaryRevision);
   serialization::writePod(file, spec.verticalText);
   serialization::writePod(file, spec.glyphExtentScale);
+  serialization::writePod(file, spec.publisherFonts);
   serialization::writePod(file, pageCount);  // Placeholder for page count (will be initially 0, patched later)
   serialization::writePod(file, static_cast<uint32_t>(0));  // Placeholder for LUT offset (patched later)
   serialization::writePod(file, static_cast<uint32_t>(0));  // Placeholder for anchor map offset (patched later)
@@ -237,6 +242,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     uint16_t fileThaiDictionaryRevision;
     bool fileVerticalText;
     float fileGlyphExtentScale;
+    PublisherFonts filePublisherFonts;
     serialization::readPod(file, fileFontId);
     serialization::readPod(file, fileLineCompression);
     serialization::readPod(file, fileExtraParagraphSpacing);
@@ -254,6 +260,7 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
     serialization::readPod(file, fileThaiDictionaryRevision);
     serialization::readPod(file, fileVerticalText);
     serialization::readPod(file, fileGlyphExtentScale);
+    serialization::readPod(file, filePublisherFonts);
 
     if (spec.fontId != fileFontId || spec.lineCompression != fileLineCompression ||
         spec.extraParagraphSpacing != fileExtraParagraphSpacing ||
@@ -263,7 +270,8 @@ bool Section::loadSectionFile(const ReaderRenderSpec& spec) {
         spec.imageRendering != fileImageRendering || spec.focusReadingEnabled != fileFocusReadingEnabled ||
         spec.characterSpacing != fileCharacterSpacing || spec.wordSpacingPercent != fileWordSpacingPercent ||
         spec.forceBold != fileForceBold || spec.thaiDictionaryRevision != fileThaiDictionaryRevision ||
-        spec.verticalText != fileVerticalText || spec.glyphExtentScale != fileGlyphExtentScale) {
+        spec.verticalText != fileVerticalText || spec.glyphExtentScale != fileGlyphExtentScale ||
+        spec.publisherFonts != filePublisherFonts) {
       file.close();
       LOG_ERR("SCT", "Deserialization failed: Parameters do not match");
       clearCache();
@@ -521,6 +529,7 @@ bool Section::startBuild(const ReaderRenderSpec& spec, const std::function<void(
   ctx->parser->setVerticalText(spec.verticalText);
   ctx->parser->setGlyphExtentScale(spec.glyphExtentScale);
   ctx->parser->setParagraphIndentSpaces(spec.paragraphIndentSpaces);
+  ctx->parser->setPublisherFonts(spec.publisherFonts);
   Hyphenator::setPreferredLanguage(epub->getLanguage());
   ComplexShaper::setDocumentLanguage(epub->getLanguage().c_str());
   build_ = std::move(ctx);

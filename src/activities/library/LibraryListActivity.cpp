@@ -484,8 +484,8 @@ bool LibraryListActivity::loadReadingStatus() {
 }
 
 // Books read before the store existed have saved progress but no state. One
-// pass over the index imports them: an unopened book costs one exists() on its
-// cache, an opened EPUB also loads its book.bin (loadBookProgress). Runs once;
+// pass over the index imports them: an unopened book costs opening its file
+// and a few exists() checks, an opened EPUB also reads its book.bin (loadBookProgress). Runs once;
 // the seeded flag is saved with the result.
 void LibraryListActivity::seedReadingStatus() {
   if (!index.isOpen()) return;
@@ -1254,7 +1254,7 @@ void LibraryListActivity::buildRows(UiScreen& screen) {
   props.action = ACTION_ROW;
   props.inputMask = fui::InputTouch | fui::InputLongPress;
   props.labelText = screen.theme().bodyText;
-  props.labelText.maxLines = 1;
+  props.labelText.maxLines = 2;
   // Breathing room between rows; the dense theme default packs the two-line
   // rows edge-to-edge.
   props.rowGap = std::max<int16_t>(screen.theme().listRowGap, 6);

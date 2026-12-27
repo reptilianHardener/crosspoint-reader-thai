@@ -19,10 +19,14 @@
 #   styles:      Map of style name -> font source
 #                  path: relative to lib/EpdFont (for committed fonts)
 #                  url:  download URL (for fonts not in the repo)
-#                  fallback: (optional) a second source in the same form, merged in for
-#                            codepoints the first lacks, ahead of the Noto Sans fallback
-#                            every family gets. Lets one family cover scripts no single
-#                            font does. Line metrics come from the first source.
+#   fallback:    (optional) Map of style name -> font source, same format as
+#                styles. Fills code points the style's font lacks. Default:
+#                built-in Noto Sans, which has no CJK. A CJK font with gaps in
+#                the kanji block needs a fuller fallback: every gap starts a new
+#                interval, and the device loads at most 4096 per style.
+#                The output includes the fallback's glyphs, so its license
+#                notice must also be in licenses/fonts.txt.
+#   default_fallback: (optional) true also keeps built-in Noto Sans behind `fallback`.
 #
 # Variable fonts:
 #   Some fonts (Bitter, Inter, Alegreya) are distributed as variable fonts.
@@ -58,8 +62,9 @@ scriptGroups:
   - {tag: georgian, label: Georgian}
   - {tag: armenian, label: Armenian}
   - {tag: ethiopic, label: Ethiopic}
-  - {tag: cjk, label: CJK}
+  - {tag: japanese, label: Japanese}
   - {tag: hangul, label: Korean}
+  - {tag: chinese, label: Chinese}
   - {tag: cherokee, label: Cherokee}
   - {tag: tifinagh, label: Tifinagh}
   - {tag: thai, label: Thai}
@@ -629,44 +634,155 @@ families:
       regular: {url: "https://raw.githubusercontent.com/fonts-archive/MaruBuri/977eeff68d1d40bcef341f09c1f56cce1903bb8a/MaruBuri-SemiBold.otf"}
       bold:    {url: "https://raw.githubusercontent.com/fonts-archive/MaruBuri/977eeff68d1d40bcef341f09c1f56cce1903bb8a/MaruBuri-Bold.otf"}
 
-  # ── Japanese ───────────────────────────────────────────────────────────
-  # Kana, the kanji of the JIS sets and fullwidth forms, plus Latin. With one of
-  # these selected, Japanese-language EPUBs are set vertically (tategaki) unless
-  # Settings > Reader > Vertical Japanese Text is off; the same glyphs serve both
-  # directions. Sizes 8 and 10 are for the interface (see the Thai note below).
+  # ── Chinese ────────────────────────────────────────────────────────────
+  # SC fonts use Simplified Chinese glyph forms, TC fonts Traditional
+  # (Taiwan) forms. Hong Kong readers can use the TC fonts.
 
-  - name: NotoSerifJP
-    description: "Mincho serif for Japanese body text (Kana, Kanji, Latin)"
-    scripts: [cjk, latin]
-    intervals: cjk,latin-ext,punctuation,symbols
+  - name: NotoSerifSC
+    description: "Simplified Chinese serif (Song)"
+    scripts: [chinese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
     sizes: [8, 10, 12, 14, 16, 18]
-    bridge_gaps: 4
     styles:
-      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Serif/SubsetOTF/JP/NotoSerifJP-Regular.otf"}
-      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Serif/SubsetOTF/JP/NotoSerifJP-Bold.otf"}
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/SimplifiedChinese/NotoSerifCJKsc-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/SimplifiedChinese/NotoSerifCJKsc-Bold.otf"}
+
+  - name: NotoSerifTC
+    description: "Traditional Chinese serif (Ming)"
+    scripts: [chinese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Bold.otf"}
+
+  - name: NotoSansSC
+    description: "Simplified Chinese sans-serif (Hei)"
+    scripts: [chinese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/SimplifiedChinese/NotoSansCJKsc-Bold.otf"}
+
+  - name: NotoSansTC
+    description: "Traditional Chinese sans-serif (Hei)"
+    scripts: [chinese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/TraditionalChinese/NotoSansCJKtc-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/TraditionalChinese/NotoSansCJKtc-Bold.otf"}
+
+  # Kai (brush) style: LXGW WenKai, based on Klee One. Medium for bold, the
+  # heaviest weight. The SC font's license reserves the names "LXGW" and
+  # "霞鹜" for the original, so the converted families are named WenKai.
+  - name: WenKaiSC
+    description: "Simplified Chinese Kai (brush) style"
+    scripts: [chinese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    styles:
+      regular: {url: "https://github.com/lxgw/LxgwWenKai/releases/download/v1.530/LXGWWenKai-Regular.ttf"}
+      bold:    {url: "https://github.com/lxgw/LxgwWenKai/releases/download/v1.530/LXGWWenKai-Medium.ttf"}
+
+  - name: WenKaiTC
+    description: "Traditional Chinese Kai (brush) style"
+    scripts: [chinese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    # Noto fills the 2562 hanzi this font lacks, so they don't show as boxes.
+    fallback:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Bold.otf"}
+    styles:
+      regular: {url: "https://github.com/lxgw/LxgwWenkaiTC/releases/download/v1.530/LXGWWenKaiTC-Regular.ttf"}
+      bold:    {url: "https://github.com/lxgw/LxgwWenkaiTC/releases/download/v1.530/LXGWWenKaiTC-Medium.ttf"}
+
+  # Taiwanese textbook style, based on Klee One. Only one weight exists.
+  - name: Iansui
+    description: "Traditional Chinese handwriting style"
+    scripts: [chinese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    # Noto fills the hanzi this font lacks. Without it the font splits into
+    # more than 4096 intervals and the device can't load it.
+    fallback:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/TraditionalChinese/NotoSerifCJKtc-Bold.otf"}
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/ButTaiwan/iansui/v1.020/fonts/ttf/Iansui-Regular.ttf"}
+      bold:    {url: "https://raw.githubusercontent.com/ButTaiwan/iansui/v1.020/fonts/ttf/Iansui-Regular.ttf"}
+
+  # ── Japanese ───────────────────────────────────────────────────────────
+  # Subset Japanese fonts cover the kanji block with gaps, which splits it
+  # into more than the 4096 intervals SdCardFont accepts. Noto Sans JP (from
+  # the full Noto Sans CJK JP files) covers the whole block and converts
+  # to 113 per style. With one of these selected, Japanese-language EPUBs are
+  # set vertically (tategaki) unless Settings > Reader > Vertical Japanese Text
+  # is off; the same glyphs serve both directions.
 
   - name: NotoSansJP
-    description: "Gothic sans-serif for Japanese (Kana, Kanji, Latin)"
-    scripts: [cjk, latin]
-    intervals: cjk,latin-ext,punctuation,symbols
-    sizes: [8, 10, 12, 14, 16, 18]
-    bridge_gaps: 4
-    styles:
-      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf"}
-      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/JP/NotoSansJP-Bold.otf"}
-
-  # Noto Sans CJK JP covers the kanji block without gaps (107 intervals per
-  # style), so it needs no bridge_gaps; the subset families above rely on
-  # bridge_gaps to stay under the 4096 intervals SdCardFont accepts.
-
-  - name: NotoSansCJKJP
     description: "Japanese sans-serif with full kanji coverage (Kanji, Kana, Latin)"
-    scripts: [cjk]
+    scripts: [japanese]
     intervals: cjk,latin-ext,punctuation,reading,symbols
     sizes: [8, 10, 12, 14, 16, 18]
     styles:
       regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf"}
       bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/Japanese/NotoSansCJKjp-Bold.otf"}
+
+  - name: NotoSerifJP
+    description: "Japanese serif (Mincho) with full kanji coverage (Kanji, Kana, Latin)"
+    scripts: [japanese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/Japanese/NotoSerifCJKjp-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/Japanese/NotoSerifCJKjp-Bold.otf"}
+
+  - name: BIZUDMincho
+    description: "Japanese Mincho by Morisawa with thicker thin strokes (Kanji, Kana, Latin)"
+    scripts: [japanese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    # Noto fills the kanji this font lacks. Without it the font splits into
+    # more than 4096 intervals and the device can't load it.
+    fallback:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/Japanese/NotoSerifCJKjp-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/Japanese/NotoSerifCJKjp-Bold.otf"}
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/bizudmincho/BIZUDMincho-Regular.ttf"}
+      bold:    {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/bizudmincho/BIZUDMincho-Bold.ttf"}
+
+  - name: BIZUDGothic
+    description: "Japanese Gothic (sans-serif) by Morisawa (Kanji, Kana, Latin)"
+    scripts: [japanese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    # Noto fills the kanji this font lacks. Without it the font splits into
+    # more than 4096 intervals and the device can't load it.
+    fallback:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/Japanese/NotoSansCJKjp-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/165c01b46ea533872e002e0785ff17e44f6d97d8/Sans/OTF/Japanese/NotoSansCJKjp-Bold.otf"}
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/bizudgothic/BIZUDGothic-Regular.ttf"}
+      bold:    {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/bizudgothic/BIZUDGothic-Bold.ttf"}
+
+  # Textbook (Kyokasho) style. SemiBold for both styles: Regular is too thin
+  # on e-ink, and SemiBold is the heaviest weight Klee One has.
+  - name: KleeOne
+    description: "Japanese textbook-style (Kyokasho) handwriting font (Kanji, Kana, Latin)"
+    scripts: [japanese]
+    intervals: cjk,latin-ext,punctuation,reading,symbols
+    sizes: [8, 10, 12, 14, 16, 18]
+    # Noto fills the kanji this font lacks. Without it the font splits into
+    # more than 4096 intervals and the device can't load it.
+    fallback:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/Japanese/NotoSerifCJKjp-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Serif/OTF/Japanese/NotoSerifCJKjp-Bold.otf"}
+    styles:
+      regular: {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/kleeone/KleeOne-SemiBold.ttf"}
+      bold:    {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/kleeone/KleeOne-SemiBold.ttf"}
 
   # ── Thai ───────────────────────────────────────────────────────────────
   # The firmware has no built-in Thai glyphs: a Thai book (and Thai text in the
@@ -743,16 +859,14 @@ families:
 
   - name: NotoSansThaiJP
     description: "Looped Thai sans-serif with Japanese Gothic (Thai, Kana, Kanji, Latin)"
-    scripts: [thai, cjk, latin]
+    scripts: [thai, japanese, latin]
     intervals: thai,cjk,latin-ext,punctuation,symbols
     sizes: [8, 10, 12, 14, 16, 18, 20]
     bridge_gaps: 4
+    default_fallback: true
+    fallback:
+      regular: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf"}
+      bold:    {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/JP/NotoSansJP-Bold.otf"}
     styles:
-      regular:
-        url: "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansthailooped/NotoSansThaiLooped%5Bwdth%2Cwght%5D.ttf"
-        variable: {wght: 400, wdth: 100}
-        fallback: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/JP/NotoSansJP-Regular.otf"}
-      bold:
-        url: "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansthailooped/NotoSansThaiLooped%5Bwdth%2Cwght%5D.ttf"
-        variable: {wght: 700, wdth: 100}
-        fallback: {url: "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/JP/NotoSansJP-Bold.otf"}
+      regular: {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansthailooped/NotoSansThaiLooped%5Bwdth%2Cwght%5D.ttf", variable: {wght: 400, wdth: 100}}
+      bold:    {url: "https://raw.githubusercontent.com/google/fonts/main/ofl/notosansthailooped/NotoSansThaiLooped%5Bwdth%2Cwght%5D.ttf", variable: {wght: 700, wdth: 100}}

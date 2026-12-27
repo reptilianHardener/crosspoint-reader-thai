@@ -6,13 +6,13 @@ namespace {
 
 TEST(ReaderSession, UsesOnlyBoundedScalarState) { EXPECT_LE(sizeof(ReaderSession), 48u); }
 
-void anchor(ReaderSession& session, uint32_t ms, int64_t epoch, int progress) {
-  session.onRenderComplete(ms, epoch, progress);
+void anchor(ReaderSession& session, uint32_t ms, int64_t epoch, int progress, bool fromChip = false) {
+  session.onRenderComplete(ms, epoch, fromChip, progress);
 }
 
 void turnAndRender(ReaderSession& session, bool forward, bool succeeded, uint32_t ms, int64_t epoch, int progress) {
   session.noteTurn(forward, succeeded, true, ms);
-  session.onRenderComplete(ms, epoch, progress);
+  session.onRenderComplete(ms, epoch, false, progress);
 }
 
 TEST(ReaderSession, IgnoresDwellsUnderTwoSeconds) {
@@ -45,7 +45,7 @@ TEST(ReaderSession, ExcludesBackwardSkipAndFailedTurns) {
   turnAndRender(session, false, true, 11000, 110, 900);
   turnAndRender(session, true, false, 21000, 120, 1100);
   session.noteTurn(false, false, true, 31000);  // owner uses this signal for skips
-  session.onRenderComplete(31000, 130, 2000);
+  session.onRenderComplete(31000, 130, false, 2000);
 
   EXPECT_EQ(session.durationSeconds(), 0u);
 }
@@ -69,6 +69,21 @@ TEST(ReaderSession, KeepsFirstEpochAndProgressAcrossContributions) {
   EXPECT_EQ(session.startProgressBp(), 3000);
   EXPECT_EQ(session.endProgressBp(), 3300);
   EXPECT_EQ(session.durationSeconds(), 10u);
+}
+
+TEST(ReaderSession, KeepsTheClockSourceOfTheStart) {
+  ReaderSession session;
+  anchor(session, 1000, 1000, 3000, true);
+  turnAndRender(session, true, true, 5000, 1004, 3100);
+  turnAndRender(session, true, true, 11000, 1010, 3300);
+  EXPECT_EQ(session.startTime(), 1000);
+  EXPECT_TRUE(session.startFromChip());
+
+  session.reset();
+  EXPECT_FALSE(session.startFromChip());
+  anchor(session, 1000, 1000, 3000);
+  turnAndRender(session, true, true, 5000, 1004, 3100);
+  EXPECT_FALSE(session.startFromChip());
 }
 
 TEST(ReaderSession, ClampsProgressRangeAndMonotonicEnd) {
@@ -102,7 +117,7 @@ TEST(ReaderSession, ResetClearsSummaryAnchorAndPendingTurn) {
   anchor(session, 1000, 100, 1000);
   session.noteTurn(true, true, true, 5000);
   session.reset();
-  session.onRenderComplete(12000, 111, 2000);
+  session.onRenderComplete(12000, 111, false, 2000);
 
   EXPECT_EQ(session.startTime(), 0);
   EXPECT_EQ(session.durationSeconds(), 0u);
@@ -121,46 +136,46 @@ TEST(ReaderSession, MonotonicElapsedHandlesMillisWrap) {
 
 TEST(ReaderSession, ReportsDwellOnlyForReaderPacedForwardTurns) {
   ReaderSession session;
-  EXPECT_EQ(session.onRenderComplete(1000, 0, 1000), 0u);  // first render: no anchor yet
+  EXPECT_EQ(session.onRenderComplete(1000, 0, false, 1000), 0u);  // first render: no anchor yet
 
   session.noteTurn(true, true, true, 31000);
-  EXPECT_EQ(session.onRenderComplete(31500, 0, 1100), 30000u);  // no trusted time needed
+  EXPECT_EQ(session.onRenderComplete(31500, 0, false, 1100), 30000u);  // no trusted time needed
 
   session.noteTurn(true, true, false, 61500);  // automatic turn
-  EXPECT_EQ(session.onRenderComplete(62000, 0, 1200), 0u);
+  EXPECT_EQ(session.onRenderComplete(62000, 0, false, 1200), 0u);
 
   session.noteTurn(false, true, true, 92000);
-  EXPECT_EQ(session.onRenderComplete(92500, 0, 1100), 0u);
+  EXPECT_EQ(session.onRenderComplete(92500, 0, false, 1100), 0u);
 
-  EXPECT_EQ(session.onRenderComplete(95000, 0, 1100), 0u);  // repaint without a turn
+  EXPECT_EQ(session.onRenderComplete(95000, 0, false, 1100), 0u);  // repaint without a turn
 }
 
 TEST(ReaderSession, DwellRunsFromPageShownToTurn) {
   ReaderSession session;
-  session.onRenderComplete(1000, 0, 1000);
+  session.onRenderComplete(1000, 0, false, 1000);
 
   // An overlay repaint and a failed turn leave the page shown at 1000.
-  session.onRenderComplete(5000, 0, 1000);
+  session.onRenderComplete(5000, 0, false, 1000);
   session.noteTurn(true, false, true, 8000);
-  session.onRenderComplete(8100, 0, 1000);
+  session.onRenderComplete(8100, 0, false, 1000);
 
   // A slow next-page render (chapter build) is not counted.
   session.noteTurn(true, true, true, 21000);
-  EXPECT_EQ(session.onRenderComplete(29000, 0, 1100), 20000u);
+  EXPECT_EQ(session.onRenderComplete(29000, 0, false, 1100), 20000u);
 
   // The next sample starts when the turned page was shown, not at the turn.
   session.noteTurn(true, true, true, 39000);
-  EXPECT_EQ(session.onRenderComplete(39500, 0, 1200), 10000u);
+  EXPECT_EQ(session.onRenderComplete(39500, 0, false, 1200), 10000u);
 
   // Two turns before one render: the first turn ends the sample.
   session.noteTurn(true, true, true, 45500);
   session.noteTurn(true, true, true, 46000);
-  EXPECT_EQ(session.onRenderComplete(46500, 0, 1300), 6000u);
+  EXPECT_EQ(session.onRenderComplete(46500, 0, false, 1300), 6000u);
 
   // A jump or remote turn changes the position without noteTurn: the next sample starts at its render.
-  EXPECT_EQ(session.onRenderComplete(100000, 0, 2500), 0u);
+  EXPECT_EQ(session.onRenderComplete(100000, 0, false, 2500), 0u);
   session.noteTurn(true, true, true, 130000);
-  EXPECT_EQ(session.onRenderComplete(130200, 0, 2600), 30000u);
+  EXPECT_EQ(session.onRenderComplete(130200, 0, false, 2600), 30000u);
 }
 
 }  // namespace

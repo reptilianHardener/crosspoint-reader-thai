@@ -11,11 +11,13 @@ class ReaderSession {
   void noteTurn(bool forward, bool succeeded, bool readerPaced, uint32_t turnMs);
   // For a reader-paced forward turn, returns the time from the previous turn's
   // page display to this turn, else 0. Feeds ReadingSpeed.
-  uint32_t onRenderComplete(uint32_t monotonicMs, int64_t trustedEpoch, int progressBp);
+  // epochFromChip: sessionEpoch came from the clock chip rather than the trusted clock.
+  uint32_t onRenderComplete(uint32_t monotonicMs, int64_t sessionEpoch, bool epochFromChip, int progressBp);
   void reset();
 
   bool isEmitWorthy() const { return startEpoch > 0 && duration >= 10 && endTime() > startEpoch; }
   int64_t startTime() const { return startEpoch; }
+  bool startFromChip() const { return startChip; }
   int64_t endTime() const { return startEpoch > 0 ? startEpoch + duration : 0; }
   uint32_t durationSeconds() const { return duration; }
   uint16_t startProgressBp() const { return startProgress; }
@@ -35,6 +37,8 @@ class ReaderSession {
   uint16_t anchorProgress = 0;
   uint16_t startProgress = 0;
   uint16_t endProgress = 0;
+  bool anchorChip = false;
+  bool startChip = false;
   bool hasAnchor = false;
   bool pendingForward = false;
   bool pendingPaced = false;

@@ -19,7 +19,8 @@ void ReaderSession::noteTurn(const bool forward, const bool succeeded, const boo
   pendingPaced = readerPaced;
 }
 
-uint32_t ReaderSession::onRenderComplete(const uint32_t monotonicMs, const int64_t trustedEpoch, const int progressBp) {
+uint32_t ReaderSession::onRenderComplete(const uint32_t monotonicMs, const int64_t sessionEpoch,
+                                         const bool epochFromChip, const int progressBp) {
   const uint16_t progress = clampProgress(progressBp);
   // Ends at the turn, so the next page's render time is not counted.
   const uint32_t pacedDwellMs = pendingForward && pendingPaced && hasAnchor ? pendingTurnMs - pageShownMs : 0;
@@ -29,6 +30,7 @@ uint32_t ReaderSession::onRenderComplete(const uint32_t monotonicMs, const int64
       const uint32_t contribution = std::min(elapsedSeconds, MAX_DWELL_SECONDS);
       if (duration == 0) {
         startEpoch = anchorEpoch;
+        startChip = anchorChip;
         startProgress = anchorProgress;
         endProgress = anchorProgress;
       }
@@ -41,7 +43,8 @@ uint32_t ReaderSession::onRenderComplete(const uint32_t monotonicMs, const int64
   // bookmark or link, or a Bluetooth remote turn). An overlay repaint keeps the position, and the time.
   if (pendingMoved || !hasAnchor || progress != anchorProgress) pageShownMs = monotonicMs;
   anchorMs = monotonicMs;
-  anchorEpoch = trustedEpoch;
+  anchorEpoch = sessionEpoch;
+  anchorChip = epochFromChip;
   anchorProgress = progress;
   hasAnchor = true;
   pendingForward = false;
@@ -54,6 +57,8 @@ void ReaderSession::reset() {
   anchorMs = 0;
   anchorEpoch = 0;
   startEpoch = 0;
+  anchorChip = false;
+  startChip = false;
   duration = 0;
   anchorProgress = 0;
   startProgress = 0;

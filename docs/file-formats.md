@@ -1,12 +1,15 @@
 # File Formats
 
-These formats describe the SD-card cache files under `/.crosspoint/epub_<hash>/`.
+These formats describe the SD-card cache files under
+`/.crosspoint/epub_<hash>_<size>_<mtime>/`.
 All POD fields are written in the ESP32 little-endian representation used by
 `Serialization.h`; strings are length-prefixed UTF-8.
 
 ## `book.bin`
 
-### Version 10
+### Version 11
+
+Version 11 stores TOC titles without soft hyphens; the layout is that of version 10.
 
 `book.bin` stores EPUB metadata plus lookup tables for spine and TOC entries.
 The current firmware writes this version from `BookMetadataCache`.
@@ -18,7 +21,7 @@ import std.mem;
 import std.string;
 import std.core;
 
-#define EXPECTED_VERSION 10
+#define EXPECTED_VERSION 11
 #define MAX_STRING_LENGTH 65535
 
 struct String {
@@ -88,19 +91,51 @@ if (parsedSize != fileSize) {
 }
 ```
 
-## `source.bin`
+## Replaced books
 
-An 8-byte file in a book's cache directory, written when the book is indexed:
-the book file's size (`u32`) and FAT modification time (`u32`, date in the
-high 16 bits, time in the low 16; 0 when the card has none). When the reader
-opens a book it compares them with the file on the card. A file that no longer
-matches was replaced (a corrected language tag, a new edition): the cache
-directory is rebuilt, keeping only the saved reading position. A side without
-a timestamp compares size only. A cache directory without this file (indexed
-before it existed) adopts the current file as its source on the next open.
-TXT and MD books keep their own check in `Txt::validateCache`.
+A book's cache directory name includes the file's size and modification time, so
+a book file replaced on the card (a corrected language tag, a new edition) gets a
+new cache. When the reader opens an EPUB, TXT or MD book with no `progress.bin`
+in its cache, it moves the latest one over from another cache of the same path
+hash and deletes those older caches. Uploading over a book from the web page or
+WebDAV clears them instead, so the new file opens at the start.
+
+A path-only `epub_<hash>` cache from fork releases 2.0.0.11 to 2.0.0.29 may hold
+a `source.bin` with the size and modification time (two `u32`) of the book it was
+built from. If they no longer match the book, only the position is moved to the
+new cache.
 
 ## `section.bin`
+
+### Version 179
+
+Upstream versions 77 to 80 with this fork's changes kept (see Version 173).
+Section cache version 178 was the last fork version before this merge.
+
+- The header gains a `publisherFonts` byte (0 off, 1 ignore body font, 2 all),
+  after this fork's own fields. On PSRAM boards, words and blocks whose CSS
+  `font-family` names an `@font-face` font embedded in the book are laid out in
+  that font; their font ids come from the family and point size, so cached pages
+  reload them by id. Ignore Body Font keeps the reader font for the main body
+  family. When no embedded font is declared on `html` or `body`, a bounded scan
+  of ordinary paragraph text infers that family before layout, so
+  paragraph-defined body fonts use the reader font from the first page.
+- Words are stored after CSS `text-transform` is applied (uppercase, lowercase
+  or capitalize), so a cached page holds the transformed text.
+- Closing punctuation after an explicit hyphen or em dash stays attached to it,
+  which changes cached line breaks.
+- Small caps are drawn from a smaller font size, and `::first-line` small caps
+  are supported, which changes word widths.
+
+CSS cache version 20 uses defined-property bit 31 for `font-family` and appends the
+family's 32-bit hash to each style. `css_fonts.cache` lists the book's `@font-face`
+rules: a version byte (the CSS cache version), a face count, then per face the
+family hash (u32), flags (bit 0 bold, bit 1 italic), and a length-prefixed (u8)
+source path inside the EPUB.
+
+CSS cache version 21 appends a `textTransform` byte to each style, after
+`preserveWhitespace`: 0 none, 1 uppercase, 2 lowercase, 3 capitalize, 4 not declared.
+Version 22 keeps the layout and also stores `::first-line` rules.
 
 ### Version 178
 
@@ -526,7 +561,7 @@ import std.mem;
 import std.string;
 import std.core;
 
-#define EXPECTED_VERSION 74
+#define EXPECTED_VERSION 179
 #define MAX_STRING_LENGTH 65535
 #define FOOTNOTE_NUMBER_LEN 32
 #define FOOTNOTE_HREF_LEN 256
@@ -745,6 +780,7 @@ struct SectionBin {
     u16 thaiDictionaryRevision;
     bool verticalText;
     float glyphExtentScale;
+    u8 publisherFonts [[comment("0 off, 1 ignore body font, 2 all (v179)")]];
 
     u16 pageCount;
     u32 pageLutOffset;

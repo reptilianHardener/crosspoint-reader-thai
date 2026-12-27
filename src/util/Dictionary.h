@@ -243,6 +243,8 @@ class Dictionary {
   static bool sidecarIsStale(const std::string& sourcePath, const std::string& sidecarPath, uint32_t magic);
 
   static void stemVariants(const std::string& word, std::vector<std::string>& out);
+  // The word with Latin, Greek and Cyrillic capitals in lowercase.
+  static std::string lowerCased(const std::string& word);
 
   // Reads the definitions of the entries the last search put in entryList.
   bool readGroup(bool groupFromSynonyms, bool searchFailed, std::string& definitionOut, LookupResult* outResult);

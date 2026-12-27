@@ -5,6 +5,7 @@
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <Txt.h>
 #include <Xtc.h>
 
 #include <algorithm>
@@ -57,16 +58,30 @@ int loadXtcProgress(const Xtc& xtc, bool* atEnd) {
 int loadBookProgress(const std::string& path, bool* atEnd) {
   if (atEnd) *atEnd = false;
   if (FsHelpers::hasReflowableBookExtension(path)) {
-    // Metadata objects exceed the stack budget. The constructor only derives the cache
-    // path, so a book never opened is answered without loading it.
-    auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
-    if (!epub) {
-      LOG_ERR("PROG", "OOM: progress metadata");
+    // Reads sizes from book.bin without loading the book.
+    const auto cache = Epub::findCachePath(path, "/.crosspoint");
+    const std::string progressPath = cache + "/progress.bin";
+    HalFile file;
+    if (!Storage.exists(path.c_str()) || !Storage.exists(progressPath.c_str()) ||
+        !Storage.openFileForRead("PROG", progressPath, file)) {
       return -1;
     }
-    const std::string progressPath = epub->getCachePath() + "/progress.bin";
-    if (!Storage.exists(progressPath.c_str()) || !epub->load(false, true)) return -1;
-    return loadEpubProgress(*epub, atEnd);
+    uint8_t data[10]{};
+    const auto size = file.size();
+    if ((size != 4 && size != 6 && size != 10) || file.read(data, size) != static_cast<int>(size)) return -1;
+    file.close();
+    const uint16_t spine = data[0] | (data[1] << 8);
+    const int page = data[2] | (data[3] << 8);
+    const int total = size >= 6 ? data[4] | (data[5] << 8) : 0;
+    uint32_t before, through, bookSize, first;
+    bool pastLastSpine = false;
+    if (!BookMetadataCache::readProgressSizes(cache, spine, before, through, bookSize, first, &pastLastSpine))
+      return -1;
+    if (Txt::isTxtOrMd(path) && !Txt::validateCache(path, cache, first)) return -1;
+    if (atEnd) *atEnd = pastLastSpine;
+    const float fraction = total > 0 && page != UINT16_MAX ? std::clamp(float(page) / total, 0.0f, 1.0f) : 0;
+    const float progress = (float(before) + fraction * float(through - before)) / float(bookSize);
+    return std::clamp(static_cast<int>(progress * 100 + 0.5f), 0, 100);
   }
   if (FsHelpers::hasXtcExtension(path)) {
     auto xtc = makeUniqueNoThrow<Xtc>(path, "/.crosspoint");

@@ -51,6 +51,8 @@ the rest, for example `SCREENSHOT` or `KEY:BACK`.
   redrawn: wait at least about one second between clicks, longer on slower
   panels. Only the `default` environment (`pio run -e default`) sets
   `-DENABLE_SERIAL_KEYS`; other builds, including releases, ignore the command.
+- `CMD:KEY <name>`, with a space, is a different hook: it sends an action
+  (`CONFIRM`, `BACK`, `HOME`, `NEXT` or `PREV`) as a page-turner remote would.
 
 Together they let a script walk through screens and capture each one, which
 makes on-device test rounds repeatable. `scripts/device_steps.py` does this

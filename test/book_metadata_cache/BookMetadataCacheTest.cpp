@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "Epub/BookMetadataCache.h"
-#include "Epub/SourceStamp.h"
 #include "ZipFile.h"
 #include "test/ScopedTempDir.h"
 
@@ -103,30 +102,6 @@ TEST(BookMetadataCacheHeap, ResidentHeapDoesNotGrowWithSpineCount) {
   EXPECT_LE(resident[1], resident[0] + 1024) << "30 chapters: " << resident[0] << " B";
 }
 
-// source.bin remembers the book file's size and timestamp; a replaced file no longer matches.
-TEST(SourceStampTest, ReplacedFileIsDetected) {
-  const ScopedTempDir tempDir;
-  const std::string dir = tempDir.path().string();
-  const std::string epub = dir + "/book.epub";
-  const auto writeEpub = [&](const size_t bytes) { std::ofstream(epub, std::ios::trunc) << std::string(bytes, 'x'); };
-
-  EXPECT_EQ(SourceStamp::check(dir, epub), SourceStamp::State::Unknown);  // no stamp yet
-  EXPECT_FALSE(SourceStamp::write(dir, epub));                            // no file to stamp
-
-  writeEpub(1000);
-  HalFile::stubModificationTime = 0x5A3C8000;
-  ASSERT_TRUE(SourceStamp::write(dir, epub));
-  EXPECT_EQ(SourceStamp::check(dir, epub), SourceStamp::State::Same);
-  writeEpub(1001);  // re-saved with another size
-  EXPECT_EQ(SourceStamp::check(dir, epub), SourceStamp::State::Changed);
-  writeEpub(1000);  // same size, newer timestamp (an edited language tag can keep the size)
-  HalFile::stubModificationTime = 0x5A3C8001;
-  EXPECT_EQ(SourceStamp::check(dir, epub), SourceStamp::State::Changed);
-  HalFile::stubModificationTime = 0;  // a card without timestamps compares size only
-  EXPECT_EQ(SourceStamp::check(dir, epub), SourceStamp::State::Same);
-  EXPECT_EQ(SourceStamp::check(dir, dir + "/missing.epub"), SourceStamp::State::Unknown);
-}
-
 // book.bin cut short inside a window: the window answers the total before it, never less.
 TEST(BookMetadataCacheSizes, TruncatedWindowFallsBackToTheTotalBeforeIt) {
   const ScopedTempDir tempDir;
@@ -175,4 +150,45 @@ TEST(BookMetadataCacheSizes, SpineIndexForSizeMatchesLinearScan) {
       EXPECT_LE(Storage.readOpens - opens, 1) << spineCount << " items, size " << size;
     }
   }
+}
+
+TEST(BookMetadataCacheSizes, CachedProgressReadsOnlyRequiredSpines) {
+  for (const int count : {30, 5000}) {
+    const ScopedTempDir tempDir;
+    const auto dir = tempDir.path().string();
+    const auto cumulative = buildBook(dir, count);
+    uint32_t before = 0, through = 0, total = 0, first = 0;
+    for (const int spine : {0, 5, count - 1, count}) {
+      ASSERT_TRUE(BookMetadataCache::readProgressSizes(dir, spine, before, through, total, first));
+      EXPECT_EQ(first, cumulative.front());
+      EXPECT_EQ(total, cumulative.back());
+      EXPECT_EQ(before, spine ? cumulative[spine - 1] : 0);
+      EXPECT_EQ(through, cumulative[std::min(spine, count - 1)]);
+    }
+    EXPECT_FALSE(BookMetadataCache::readProgressSizes(dir, count + 1, before, through, total, first));
+    std::filesystem::resize_file(tempDir.path() / "book.bin", 8);
+    EXPECT_FALSE(BookMetadataCache::readProgressSizes(dir, 0, before, through, total, first));
+  }
+}
+
+// A nav title with soft hyphens (Calibre adds them to every HTML file) is stored without them.
+TEST(BookMetadataCacheToc, TitleIsStoredWithoutSoftHyphens) {
+  const ScopedTempDir tempDir;
+  zipEntrySizes.clear();
+  zipEntrySizes[chapterHref(0)] = 1000;
+  BookMetadataCache cache(tempDir.path().string());
+  ASSERT_TRUE(cache.beginWrite() && cache.beginContentOpfPass());
+  cache.createSpineEntry(chapterHref(0));
+  ASSERT_TRUE(cache.endContentOpfPass() && cache.beginTocPass());
+  cache.createTocEntry(
+      "\xC2\xAD"
+      "Ca\xC2\xADp\xC3\xADtu\xC2\xADlo 1\xC2\xAD"
+      // A soft hyphen between a letter and its combining mark must not stop them composing.
+      " caf"
+      "e\xC2\xAD\xCC\x81",
+      chapterHref(0), "", 1);
+  ASSERT_TRUE(cache.endTocPass() && cache.endWrite());
+  ASSERT_TRUE(cache.buildBookBin("book.epub", {}));
+  ASSERT_TRUE(cache.load());
+  EXPECT_EQ(cache.getTocEntry(0).title, "Cap\xC3\xADtulo 1 caf\xC3\xA9");
 }
